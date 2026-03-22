@@ -130,6 +130,10 @@ def get_project_config(config: dict) -> dict:
     subtitle_file = project_config.get('subtitle_file', project_config.get('ass_file'))
     project_config['audio_dir'] = subtitle_file.parent / 'audio'
     
+    # 确保 subtitle_time_offset 存在（默认为0）
+    if 'subtitle_time_offset' not in project_config:
+        project_config['subtitle_time_offset'] = 0
+    
     return project_config
 
 
@@ -172,6 +176,16 @@ def main():
         print(f"警告: lemmatization_methods 配置无效，使用默认值")
         lemmatization_methods = ['nltk_spacy', 'spacy', 'normalization']
     print(f"词形还原方法顺序: {', '.join(lemmatization_methods)}")
+    
+    # 字幕时间偏移配置（从项目配置中读取）
+    subtitle_time_offset = project_config.get('subtitle_time_offset', 0)
+    try:
+        subtitle_time_offset = float(subtitle_time_offset)
+        if subtitle_time_offset != 0:
+            print(f"字幕时间偏移: {subtitle_time_offset:+.1f}秒")
+    except (ValueError, TypeError):
+        print(f"警告: subtitle_time_offset 配置无效，使用默认值 0")
+        subtitle_time_offset = 0
     
     # 音频配置
     audio_config = config.get('audio', {})
@@ -311,6 +325,10 @@ def main():
             start_seconds = time_to_seconds(start_time_str)
             end_seconds = time_to_seconds(end_time_str)
             
+            # 应用字幕时间偏移
+            start_seconds += subtitle_time_offset
+            end_seconds += subtitle_time_offset
+            
             # 根据配置选择英文句子来源
             if sentence_source == 'subtitle' and english_text_from_subtitle and english_text_from_subtitle.strip():
                 english_sentence = english_text_from_subtitle.strip()
@@ -372,11 +390,14 @@ def main():
             word_info = get_word_info_by_word(prototype, sleep=0.5)
             
             # 检查 word_info 是否有效
-            from movie.import_to_anki import is_word_info_valid
+            from movie.import_to_anki import is_word_info_valid, handle_failed_word_with_media
             is_valid, error_msg = is_word_info_valid(word_info)
             if not is_valid:
                 print(f"  [错误] 无法获取单词信息: {error_msg}")
                 print(f"  [错误] 单词 '{prototype}' 可能不存在于 Cambridge Dictionary 或网络请求失败")
+                
+                # 处理失败的单词：记录到失败文件并删除媒体文件
+                handle_failed_word_with_media(word, file_num, str(audio_dir), error_msg)
                 fail_count += 1
                 continue
             

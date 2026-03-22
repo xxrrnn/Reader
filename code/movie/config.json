@@ -1,7 +1,13 @@
 {
-  /** 配置文件 - 电影字幕与音频处理项目 */
+  /** Configuration file for movie subtitle and audio processing */
   "projects": {
-    /** 项目配置 - 包含各个电影项目的路径信息 */
+    /** Project configurations - contains path information for each movie project */
+    "Arrival": {
+      "project_dir": "data/source/Arrival",
+      "video_path": "G:\\BYR\\Arrival.2016.2160p.BluRay.x265.10bit.HDR.DTS-HD.MA.7.1-TERMiNAL\\Arrival.2016.2160p.UHD.BluRay.x265-TERMiNAL.mkv",
+      /** Subtitle time offset in seconds. Negative value (e.g. -3.5) means subtitle is 3.5s ahead of actual audio */
+      "subtitle_time_offset": 4.5
+    },
     "Gone Girl": {
       "project_dir": "data/source/Gone Girl",
       /** 备用视频路径: "/Volumes/PortableSSD/电影/Gone.Girl.2014.1080p.BluRay.DTS-ES.x264-VietHD/Gone.Girl.2014.1080p.BluRay.DTS-ES.x264-VietHD.mkv" */
@@ -21,27 +27,27 @@
     }
   },
   
-  /** 默认使用的项目名称 */
+  /** Default project name to use */
   "default_project": "Tenet",
   
-  /** Anki 牌组名称 */
+  /** Anki deck name */
   "deck_name": "Media",
   
-  /** 字体设置 */
+  /** Font settings */
   "chinese_font_size": 60,
   "english_font_size": 50,
   
-  /** 音频处理配置 */
+  /** Audio processing configuration */
   "audio": {
-    /** 是否标准化音量 */
+    /** Whether to normalize audio volume */
     "normalize_volume": true,
-    /** 参考音频文件路径 */
+    /** Reference audio file path for volume normalization */
     "reference_audio": "data/source/reference.mp3"
   },
   
-  /** 句子来源设置: 'txt' 表示从txt文件的下一行获取, 'subtitle' 表示从字幕文件获取 */
+  /** Sentence source: 'txt' = get from next line in txt file, 'subtitle' = get from subtitle file */
   "sentence_source": "txt",
   
-  /** 词形还原方法顺序: 'nltk_spacy'(NLTK+spaCy组合,最准确), 'spacy'(纯spaCy), 'normalization'(一般规范化规则如去除-ing) */
+  /** Lemmatization method priority: 'nltk_spacy' (NLTK+spaCy, most accurate), 'spacy', 'normalization' (simple rules like removing -ing) */
   "lemmatization_methods": ["spacy", "nltk_spacy", "normalization"]
 }

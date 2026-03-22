@@ -181,7 +181,14 @@ def store_media_file(file_path: str, filename: str) -> bool:
     包含完善的错误处理和验证，确保文件真正存储成功
     """
     try:
-        # 1. 读取文件
+        # 1. 先删除Anki中可能存在的同名文件（确保更新）
+        try:
+            delete_result = invoke("deleteMediaFile", filename=filename)
+            # 不管删除是否成功都继续，因为文件可能本来就不存在
+        except:
+            pass  # 忽略删除错误
+        
+        # 2. 读取文件
         with open(file_path, 'rb') as f:
             file_data = f.read()
         
@@ -189,11 +196,11 @@ def store_media_file(file_path: str, filename: str) -> bool:
             print(f"  [错误] 文件为空: {file_path}")
             return False
         
-        # 2. 编码并存储
+        # 3. 编码并存储
         encoded = base64.b64encode(file_data).decode('utf-8')
         result = invoke("storeMediaFile", filename=filename, data=encoded)
         
-        # 3. 验证存储结果
+        # 4. 验证存储结果
         if result is None:
             print(f"  [错误] 存储媒体文件失败: 无响应 (文件: {filename})")
             return False
@@ -203,13 +210,13 @@ def store_media_file(file_path: str, filename: str) -> bool:
             print(f"  [错误] 存储媒体文件失败: {error_msg} (文件: {filename})")
             return False
         
-        # 4. 验证 result 字段
+        # 5. 验证 result 字段
         result_value = result.get("result")
         if result_value is False:
             print(f"  [错误] 存储媒体文件失败: result 为 False (文件: {filename})")
             return False
         
-        # 5. 所有验证通过
+        # 6. 所有验证通过
         print(f"  [成功] 存储媒体文件: {filename} ({len(file_data)} 字节)")
         return True
         
@@ -604,6 +611,92 @@ def is_word_info_valid(word_info: Dict[str, Any]) -> Tuple[bool, str]:
     return True, ""
 
 
+def handle_failed_word_with_media(word: str, file_number: int, audio_dir_path: str, reason: str = "Cambridge Dictionary lookup failed"):
+    """
+    处理获取失败的单词，记录到失败文件并删除对应的媒体文件
+    
+    Args:
+        word: 失败的单词
+        file_number: 文件序号  
+        audio_dir_path: 音频目录路径
+        reason: 失败原因
+    """
+    from pathlib import Path
+    import re
+    from datetime import datetime
+    
+    try:
+        audio_dir = Path(audio_dir_path)
+        if not audio_dir.exists():
+            print(f"  [错误] 音频目录不存在: {audio_dir}")
+            return
+        
+        # 失败单词记录文件
+        failed_words_file = audio_dir / "failed_words.txt"
+        
+        # 清理单词名称（与原代码逻辑保持一致）
+        safe_word = re.sub(r'[^\w\s-]', '', word).strip().replace(' ', '_')
+        
+        # 构建文件路径（格式：数字_单词.扩展名）
+        mp3_path = audio_dir / f"{file_number:03d}_{safe_word}.mp3"
+        jpg_path = audio_dir / f"{file_number:03d}_{safe_word}.jpg"
+        
+        # 记录失败信息
+        if not failed_words_file.exists():
+            with open(failed_words_file, 'w', encoding='utf-8') as f:
+                f.write("# 失败的单词记录\n")
+                f.write("# 格式：序号\t单词\t失败原因\t时间戳\n")
+                f.write("# ================================================\n\n")
+        
+        # 追加失败记录
+        timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        with open(failed_words_file, 'a', encoding='utf-8') as f:
+            f.write(f"{file_number:03d}\t{word}\t{reason}\t{timestamp}\n")
+        
+        print(f"  [记录] 已记录失败单词到: {failed_words_file.name}")
+        
+        # 删除媒体文件
+        files_deleted = []
+        
+        if mp3_path.exists():
+            try:
+                mp3_path.unlink()
+                files_deleted.append(f"音频文件: {mp3_path.name}")
+                print(f"  [删除] 已删除音频文件: {mp3_path.name}")
+            except Exception as e:
+                print(f"  [错误] 删除音频文件失败: {e}")
+        
+        if jpg_path.exists():
+            try:
+                jpg_path.unlink()
+                files_deleted.append(f"图片文件: {jpg_path.name}")
+                print(f"  [删除] 已删除图片文件: {jpg_path.name}")
+            except Exception as e:
+                print(f"  [错误] 删除图片文件失败: {e}")
+        
+        if files_deleted:
+            print(f"  [清理] 共删除 {len(files_deleted)} 个文件")
+        else:
+            print(f"  [跳过] 没有找到对应的媒体文件")
+            
+    except Exception as e:
+        print(f"  [错误] 处理失败单词异常: {e}")
+        import traceback
+        traceback.print_exc()
+
+
+def extract_sequence_number_from_filename(image_filename: str) -> Optional[int]:
+    """
+    从文件名中提取序号
+    例如: "196_dufus.jpg" -> 196
+    """
+    import re
+    match = re.match(r'^(\d+)_', image_filename)
+    if match:
+        return int(match.group(1))
+    return None
+
+
 def add_or_update_word_to_anki(deck_name: str, word_info: Dict[str, Any], 
                                image_html: str, blanked_html: str, audio_filename: str,
                                sentence: str = None, book_name: str = "Movie"):
@@ -784,6 +877,25 @@ def main():
             # 4. 从Cambridge Dictionary获取单词信息（只有在需要时才爬虫）
             print(f"  正在从Cambridge Dictionary获取信息...")
             word_info = get_word_info_by_word(prototype, sleep=0.5)
+            
+            # 检查获取的单词信息是否有效
+            is_valid, error_msg = is_word_info_valid(word_info)
+            
+            if not is_valid:
+                print(f"  [错误] 无法获取单词信息: {error_msg}")
+                print(f"  [错误] 单词 '{prototype}' 可能不存在于 Cambridge Dictionary 或网络请求失败")
+                
+                # 从文件名提取序号
+                file_number = extract_sequence_number_from_filename(image_filename)
+                if file_number is not None:
+                    # 处理失败的单词：记录到失败文件并删除媒体文件
+                    handle_failed_word_with_media(word, file_number, str(audio_dir), error_msg)
+                    fail_count += 1
+                    continue
+                else:
+                    print(f"  [错误] 无法从文件名 {image_filename} 提取序号")
+                    fail_count += 1
+                    continue
             
             if not word_info or not word_info.get("partOfSpeech"):
                 print(f"  [警告] 未获取到单词信息，使用基本信息")

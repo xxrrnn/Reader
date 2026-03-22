@@ -1,0 +1,8 @@
+失败的单词列表 - 无法从Cambridge Dictionary获取信息
+
+196_dufus - dufus (词性: PROPN)
+200_bow_out_of - bow out of (词性: 未知)
+218_tipline - tipline (词性: NOUN)
+
+创建时间: 2026-02-25
+错误原因: partOfSpeech 中没有任何有效内容（wordPrototype、definitions、phrases 都为空），且没有 word 字段
