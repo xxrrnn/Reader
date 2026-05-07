@@ -14,23 +14,25 @@ from difflib import SequenceMatcher
 from functools import lru_cache
 from pathlib import Path
 
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+# 允许直接执行 `python code/new_economist/main.py`
+if __package__ in {None, ""}:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from anki import anki
-from dictionary import dict as dict_
+from shared.common.paths import BOOK_ROOT, NEW_ECONOMIST_DATA_DIR
+from shared.anki import anki
+from shared.dictionary import dict as dict_
 from movie.import_to_anki import add_or_update_word_to_anki, build_blanked_example, store_media_file
 from new_economist.clip_from_mp3 import clip_from_mp3
 from new_economist.epub import Article, find_article_by_title, load_articles, normalize_text
 
 try:
-    from NLP import NLP as nlp_mod
+    from shared.NLP import NLP as nlp_mod
 except Exception:
     nlp_mod = None
 
 DECK = "NEW_ECONOMIST"
-BOOK_ROOT = Path(r"G:\Book\Economist")
 SCRIPT_DIR = Path(__file__).resolve().parent
-DATA_DIR = SCRIPT_DIR / "data"
+DATA_DIR = NEW_ECONOMIST_DATA_DIR
 CSV_DIR = DATA_DIR / "csv"
 AUDIO_CACHE_DIR = DATA_DIR / "audio"
 STATE_PATH = DATA_DIR / "imported_words.json"

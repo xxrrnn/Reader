@@ -16,9 +16,7 @@ __pycache__/
 .ruff_cache/
 
 # Generated data and local processing outputs
-code/new_economist/data/
-data/backup/
-code/data/cache/
+data/new_economist/
 
 # Large generated source assets
 data/source/movie/

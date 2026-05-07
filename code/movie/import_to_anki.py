@@ -15,12 +15,15 @@ import requests
 from pathlib import Path
 from typing import Dict, Any, List, Tuple, Optional
 
-# 导入必要的模块
-sys.path.insert(0, str(Path(__file__).parent.parent))
-from anki.anki import invoke, MODEL_NAME, MODEL_CSS, ensure_pronunciation_audio, build_html_from_word_info, ensure_model_and_deck
-from dictionary.dict import get_word_info_by_word
+# 允许直接执行 `python code/movie/import_to_anki.py`
+if __package__ in {None, ""}:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from shared.common.paths import REPO_ROOT
+from shared.anki.anki import invoke, MODEL_NAME, MODEL_CSS, ensure_pronunciation_audio, build_html_from_word_info, ensure_model_and_deck
+from shared.dictionary.dict import get_word_info_by_word
 try:
-    from NLP.NLP import nlp
+    from shared.NLP.NLP import nlp
 except Exception:
     nlp = None
 
@@ -328,7 +331,7 @@ def build_example_with_image(image_filename: str, audio_filename: str,
 
 def build_blanked_example(sentence: str, target_word: str, book_name: str = "Movie", timestamp: str = "") -> str:
     """构建Blanked_Examples字段"""
-    from anki.anki import replace_alnum_with_underscores
+    from shared.anki.anki import replace_alnum_with_underscores
     
     escaped_sentence = html.escape(sentence)
     escaped_target = html.escape(target_word.strip())
@@ -898,7 +901,7 @@ def add_or_update_word_to_anki(deck_name: str, word_info: Dict[str, Any],
 
 def main():
     # 文件路径
-    base_dir = Path(__file__).parent.parent.parent
+    base_dir = REPO_ROOT
     words_file = base_dir / 'data' / 'source' / 'Tenet' / 'Tenet.txt'
     ass_file = base_dir / 'data' / 'source' / 'Tenet' / 'Tenet.2020.IMAX.1080p.BluRay.x264.DTS-HD.MA.5.1-FGT.简体&英文.ass'
     audio_dir = base_dir / 'data' / 'source' / 'Tenet' / 'audio'

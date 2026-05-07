@@ -12,8 +12,11 @@ import re
 import sys
 from pathlib import Path
 
-# 导入函数模块
-sys.path.insert(0, str(Path(__file__).parent.parent))
+# 允许直接执行 `python code/movie/media_main.py`
+if __package__ in {None, ""}:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from shared.common.paths import REPO_ROOT
 from movie.extract_audio import (
     parse_words_file, parse_subtitle_file_for_timing, time_to_seconds,
     find_matching_dialogue, check_ffmpeg, extract_audio_segment,
@@ -25,8 +28,8 @@ from movie.import_to_anki import (
     build_example_with_image, build_blanked_example,
     get_word_prototype_and_pos, add_or_update_word_to_anki
 )
-from dictionary.dict import get_word_info_by_word
-from anki.anki import MODEL_NAME, ensure_model_and_deck
+from shared.dictionary.dict import get_word_info_by_word
+from shared.anki.anki import MODEL_NAME, ensure_model_and_deck
 
 
 def load_config(config_path: Path = None) -> dict:
@@ -98,7 +101,7 @@ def get_project_config(config: dict) -> dict:
         raise ValueError(f"项目 '{project_name}' 不存在于配置文件中")
     
     project_config = projects[project_name].copy()
-    base_dir = Path(__file__).parent.parent.parent
+    base_dir = REPO_ROOT
     
     # 解析project_dir
     project_dir = project_config.get('project_dir', '')

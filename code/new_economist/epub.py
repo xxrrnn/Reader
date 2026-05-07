@@ -10,7 +10,14 @@ from pathlib import Path
 from typing import Iterable
 from xml.etree import ElementTree as ET
 
-DEFAULT_EPUB_PATH = Path(r"G:\Book\Economist\20260321.epub\20260321.epub.epub")
+if __package__ in {None, ""}:
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from shared.common.paths import BOOK_ROOT
+
+DEFAULT_EPUB_PATH = BOOK_ROOT / "20260321.epub" / "20260321.epub.epub"
 XHTML_NS = {"xhtml": "http://www.w3.org/1999/xhtml"}
 OPF_NS = {"opf": "http://www.idpf.org/2007/opf"}
 PUNCT_TRANSLATION = str.maketrans(

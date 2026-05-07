@@ -13,9 +13,17 @@ import subprocess
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+# 允许直接执行 `python code/new_economist/clip_from_mp3.py`
+if __package__ in {None, ""}:
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from shared.common.paths import NEW_ECONOMIST_DATA_DIR
+
 _DIR = Path(__file__).resolve().parent
 _MODEL_CACHE: dict[tuple[str, str, str], Any] = {}
-_FFMPEG_SRC_CACHE = _DIR / "data" / "_ffmpeg_src"
+_FFMPEG_SRC_CACHE = NEW_ECONOMIST_DATA_DIR / "_ffmpeg_src"
 
 
 def _resolve_compute_type(device: str) -> str:
