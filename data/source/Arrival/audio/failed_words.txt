@@ -1,7 +1,0 @@
-# 失败的单词记录
-# 格式：序号	单词	失败原因	时间戳
-# ================================================
-
-002	Hokkaido	word_info 无效：partOfSpeech 中没有任何有效内容（wordPrototype、definitions、phrases 都为空），且没有 word 字段	2026-03-13 19:57:47
-004	coordinating	word_info 无效：partOfSpeech 中没有任何有效内容（wordPrototype、definitions、phrases 都为空），且没有 word 字段	2026-03-13 19:59:19
-038	xenolinguistics	word_info 无效：partOfSpeech 中没有任何有效内容（wordPrototype、definitions、phrases 都为空），且没有 word 字段	2026-03-22 15:07:57

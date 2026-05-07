@@ -263,6 +263,11 @@ def _parse_pos_block(meta_scope, content_scope, fallback_headword: str = "") -> 
     if not posgram and content_scope is not meta_scope:
         posgram = content_scope.select_one(".posgram.dpos-g.hdib.lmr-5, .posgram.dpos-g, .posgram")
     pos["type"] = _text_or_empty(posgram)
+    if not pos["type"]:
+        pos_tag = meta_scope.select_one(".pos.dpos, .pos") if meta_scope else None
+        if not pos_tag and content_scope is not meta_scope:
+            pos_tag = content_scope.select_one(".pos.dpos, .pos")
+        pos["type"] = _text_or_empty(pos_tag)
 
     # UK pronunciation
     uk = meta_scope.select_one(".uk.dpron-i") if meta_scope else None
@@ -291,10 +296,13 @@ def _parse_pos_block(meta_scope, content_scope, fallback_headword: str = "") -> 
         pos["pronunciationUS"]["pronUrl"] = _abs_audio_url(src)
 
     # definitions (exclude those inside phrase-block)
+    has_pos_body_scope = bool(
+        getattr(content_scope, "get", None) and "pos-body" in (content_scope.get("class") or [])
+    )
     for ddef in content_scope.select("div.def-block.ddef_block"):
         # 仅处理“最近 pos-body 就是当前 content_scope”的 definition，
         # 避免把嵌套词性块（如 Verb）混进当前词性（如 Noun）。
-        if _nearest_pos_body(ddef) is not content_scope:
+        if has_pos_body_scope and _nearest_pos_body(ddef) is not content_scope:
             continue
         # 判断是否在短语块中
         if ddef.find_parent(class_="phrase-block"):
@@ -320,7 +328,7 @@ def _parse_pos_block(meta_scope, content_scope, fallback_headword: str = "") -> 
     # phrases and phrase definitions
     for phrase_block in content_scope.select(".phrase-block.dphrase-block, .phrase-block"):
         # 同样限制在当前 pos-body 归属范围内，避免跨词性污染。
-        if _nearest_pos_body(phrase_block) is not content_scope:
+        if has_pos_body_scope and _nearest_pos_body(phrase_block) is not content_scope:
             continue
         # phrase title
         phrase_title = _text_or_empty(phrase_block.select_one(".phrase-head.dphrase_h .phrase-title"))

@@ -19,7 +19,10 @@ from typing import Dict, Any, List, Tuple, Optional
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from anki.anki import invoke, MODEL_NAME, MODEL_CSS, ensure_pronunciation_audio, build_html_from_word_info, ensure_model_and_deck
 from dictionary.dict import get_word_info_by_word
-from NLP.NLP import nlp
+try:
+    from NLP.NLP import nlp
+except Exception:
+    nlp = None
 
 # ==================== 配置项 ====================
 DECK_NAME = "Media"  # 牌组名称
@@ -344,7 +347,12 @@ def build_blanked_example(sentence: str, target_word: str, book_name: str = "Mov
     if formatted_timestamp:
         meta_text += f" {formatted_timestamp}"
     
-    return f"<div class='example'><div class='example-text'>{escaped_blanked}</div><div class='example-meta'>{meta_text}</div></div>"
+    return (
+        "<div class='example'>"
+        f"<div class='example-text' style='text-align: left;'>{escaped_blanked}</div>"
+        f"<div class='example-meta' style='text-align: right;'>{meta_text}</div>"
+        "</div>"
+    )
 
 
 def normalize_verb(word: str) -> str:
@@ -551,13 +559,46 @@ def get_word_prototype_and_pos(sentence: str, target_word: str,
     return target_word, ""
 
 
+def find_note_ids_by_word(deck_name: str, word_prototype: str) -> List[int]:
+    """只在目标牌组里查找已有笔记。"""
+    prototype = (word_prototype or "").strip()
+    if not prototype:
+        return []
+
+    escaped = prototype.replace('"', '\\"')
+    queries = [
+        f'deck:"{deck_name}" Word:"{escaped}"',
+        f'deck:"{deck_name}" "Word:{prototype}"',
+    ]
+
+    note_ids: List[int] = []
+    seen: set[int] = set()
+    for query in queries:
+        result = invoke("findNotes", query=query).get("result", [])
+        for note_id in result:
+            if note_id not in seen:
+                seen.add(note_id)
+                note_ids.append(note_id)
+    return note_ids
+
+
+def normalize_anki_tag(book_name: str) -> str:
+    return re.sub(r"\s+", "_", (book_name or "").strip())
+
+
+def ensure_note_tags(note_ids: List[int], book_name: str) -> None:
+    tag = normalize_anki_tag(book_name)
+    if not note_ids or not tag:
+        return
+    invoke("addTags", notes=note_ids, tags=tag)
+
+
 def check_if_example_exists(deck_name: str, word_prototype: str, image_filename: str, sentence: str) -> bool:
     """
     检查单词和例句是否已存在
     返回: True表示已存在，False表示不存在
     """
-    query = f'deck:"{deck_name}" "Word:{word_prototype}"'
-    note_ids = invoke("findNotes", query=query).get("result", [])
+    note_ids = find_note_ids_by_word(deck_name, word_prototype)
     
     if not note_ids:
         return False  # 单词不存在
@@ -709,7 +750,7 @@ def add_or_update_word_to_anki(deck_name: str, word_info: Dict[str, Any],
     if not is_valid:
         print(f"  [错误] word_info 无效: {error_msg}")
         print(f"  [错误] 跳过导入，请检查单词 '{sentence.split()[0] if sentence else 'unknown'}' 是否正确")
-        return
+        return False
     
     # 获取单词原型
     pos_list = word_info.get("partOfSpeech") or []
@@ -726,7 +767,7 @@ def add_or_update_word_to_anki(deck_name: str, word_info: Dict[str, Any],
     if not word_prototype:
         print(f"  [错误] 无法确定单词原型，跳过导入")
         print(f"  [错误] word_info: {word_info}")
-        return
+        return False
     
     # 构建字段
     fields = build_html_from_word_info(word_info)
@@ -753,8 +794,7 @@ def add_or_update_word_to_anki(deck_name: str, word_info: Dict[str, Any],
         fields["Blanked_Examples"] = blanked_html
     
     # 检查单词是否已存在
-    query = f'deck:"{deck_name}" "Word:{word_prototype}"'
-    note_ids = invoke("findNotes", query=query).get("result", [])
+    note_ids = find_note_ids_by_word(deck_name, word_prototype)
     
     if note_ids:
         # 单词已存在，直接添加新例句（不检测重复）
@@ -772,9 +812,13 @@ def add_or_update_word_to_anki(deck_name: str, word_info: Dict[str, Any],
                           note={"id": note_ids[0], 
                                "fields": {"Examples": new_examples, "Blanked_Examples": new_blanked}})
             if result and not result.get("error"):
+                ensure_note_tags([note_ids[0]], book_name)
                 print(f"  [成功] 已添加例句到 '{word_prototype}'")
+                return True
             else:
                 print(f"  [失败] 更新失败: {result.get('error', '未知错误')}")
+                return False
+        return False
     else:
         # 单词不存在，创建新笔记
         if " " in word_prototype:
@@ -785,7 +829,7 @@ def add_or_update_word_to_anki(deck_name: str, word_info: Dict[str, Any],
         # 检查必填字段是否为空
         if not word_prototype:
             print(f"  [错误] Word 字段为空，无法创建笔记")
-            return
+            return False
         
         # 确保至少有一个非空字段（除了 Word）
         has_content = any([
@@ -798,7 +842,7 @@ def add_or_update_word_to_anki(deck_name: str, word_info: Dict[str, Any],
         
         if not has_content:
             print(f"  [错误] 所有字段都为空，无法创建笔记")
-            return
+            return False
         
         note = {
             "deckName": deck_name,
@@ -812,16 +856,44 @@ def add_or_update_word_to_anki(deck_name: str, word_info: Dict[str, Any],
                 "Blanked_Examples": fields.get("Blanked_Examples", ""),
                 "Tags": tags
             },
-            "options": {"allowDuplicate": False},
-            "tags": [book_name.lower().replace(" ", "_")]
+            # 允许与其他牌组中的同词并存；同牌组内重复由上面的 deck 级查重处理。
+            "options": {"allowDuplicate": True},
+            "tags": [normalize_anki_tag(book_name)]
         }
         
         result = invoke("addNote", note=note)
         if result and not result.get("error") and result.get("result"):
+            ensure_note_tags([result.get("result")], book_name)
             print(f"  [成功] 添加笔记 '{word_prototype}', Note ID: {result.get('result')}")
+            return True
         else:
             error_msg = result.get("error", "未知错误") if result else "无响应"
+            if "duplicate" in error_msg.lower():
+                note_ids = find_note_ids_by_word(deck_name, word_prototype)
+                if note_ids:
+                    print(f"  [更新] 单词 '{word_prototype}' 已存在，追加新例句...")
+                    note_info = invoke("notesInfo", notes=note_ids).get("result", [])
+                    if note_info:
+                        existing_examples_field = note_info[0].get("fields", {}).get("Examples", {}).get("value", "")
+                        existing_blanked = note_info[0].get("fields", {}).get("Blanked_Examples", {}).get("value", "")
+                        new_examples = existing_examples_field + image_html
+                        new_blanked = existing_blanked + blanked_html
+                        update_result = invoke(
+                            "updateNoteFields",
+                            note={
+                                "id": note_ids[0],
+                                "fields": {"Examples": new_examples, "Blanked_Examples": new_blanked},
+                            },
+                        )
+                        if update_result and not update_result.get("error"):
+                            ensure_note_tags([note_ids[0]], book_name)
+                            print(f"  [成功] 已添加例句到 '{word_prototype}'")
+                            return True
+                        update_error = update_result.get("error", "未知错误") if update_result else "无响应"
+                        print(f"  [失败] 重复笔记回退更新失败: {update_error}")
+                        return False
             print(f"  [失败] 添加笔记 '{word_prototype}' 失败: {error_msg}")
+            return False
 
 
 def main():

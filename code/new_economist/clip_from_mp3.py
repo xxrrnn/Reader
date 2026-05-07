@@ -4,13 +4,35 @@ MP3 + Whisper 缓存 → 按句子/词定位时间 → 可选 ffmpeg 导出。�
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import os
 import re
+import shutil
 import subprocess
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 _DIR = Path(__file__).resolve().parent
+_MODEL_CACHE: dict[tuple[str, str, str], Any] = {}
+_FFMPEG_SRC_CACHE = _DIR / "data" / "_ffmpeg_src"
+
+
+def _resolve_compute_type(device: str) -> str:
+    return "float16" if device == "cuda" else "int8"
+
+
+def _get_whisper_model(model_name: str, device: str, compute_type: str) -> Any:
+    from faster_whisper import WhisperModel
+
+    key = (model_name, device, compute_type)
+    model = _MODEL_CACHE.get(key)
+    if model is not None:
+        return model
+
+    model = WhisperModel(model_name, device=device, compute_type=compute_type)
+    _MODEL_CACHE[key] = model
+    return model
 
 
 def clip_from_mp3(
@@ -31,7 +53,6 @@ def clip_from_mp3(
     返回 {"start","end","score","matched","mp3","out"}；未匹配返回 None。
     out 给定且成功导出时 out 为路径字符串，否则为 None。
     """
-    from faster_whisper import WhisperModel
     from rapidfuzz import fuzz
 
     path = Path(mp3).resolve()
@@ -49,8 +70,9 @@ def clip_from_mp3(
                     return d
             except (json.JSONDecodeError, OSError):
                 pass
-        ct = "float16" if device == "cuda" else "int8"
-        m = WhisperModel(model, device=device, compute_type=ct)
+
+        ct = _resolve_compute_type(device)
+        m = _get_whisper_model(model, device, ct)
         segs, info = m.transcribe(
             str(path), language="en", word_timestamps=True, vad_filter=True
         )
@@ -95,6 +117,64 @@ def clip_from_mp3(
             ):
                 return True
         return False
+
+    def refine_with_words(t0: float, t1: float) -> tuple[float, float]:
+        query_tokens = re.findall(r"\w+", q)
+        if not query_tokens or not flat_w:
+            return t0, t1
+
+        local_tokens: list[str] = []
+        local_spans: list[tuple[float, float]] = []
+        for item in flat_w:
+            ws = float(item.get("start", 0.0))
+            we = float(item.get("end", 0.0))
+            if ws < t0 - 0.05 or we > t1 + 0.05:
+                continue
+            pieces = re.findall(r"\w+", norm(str(item.get("word", ""))))
+            for piece in pieces:
+                if piece:
+                    local_tokens.append(piece)
+                    local_spans.append((ws, we))
+
+        qn = len(query_tokens)
+        ln = len(local_tokens)
+        if qn == 0 or ln < qn:
+            return t0, t1
+
+        for start in range(ln - qn + 1):
+            if local_tokens[start : start + qn] == query_tokens:
+                return local_spans[start][0], local_spans[start + qn - 1][1]
+        return t0, t1
+
+    def window_text(i0: int, i1: int) -> tuple[str, str]:
+        raw = " ".join(segments[j].get("text", "") for j in range(i0, i1 + 1)).strip()
+        return raw, norm(raw)
+
+    def refine_window(i0: int, i1: int) -> tuple[int, int, str, str, float]:
+        left_min = max(0, i0 - 6)
+        right_max = min(n - 1, i1 + 6)
+        best_local: Optional[tuple] = None
+        for left in range(left_min, i0 + 1):
+            for right in range(i1, right_max + 1):
+                raw, ch = window_text(left, right)
+                if not ch:
+                    continue
+                if mc and mc not in ch:
+                    continue
+                score = (
+                    int(q in ch),
+                    -abs(len(ch) - len(q)),
+                    float(fuzz.ratio(q, ch)),
+                    float(fuzz.partial_ratio(q, ch)),
+                    -(right - left),
+                )
+                if best_local is None or score > best_local[0]:
+                    best_local = (score, left, right, raw, ch)
+        if best_local is None:
+            raw, ch = window_text(i0, i1)
+            return i0, i1, raw, ch, 0.0
+        _, left, right, raw, ch = best_local
+        return left, right, raw, ch, float(fuzz.partial_ratio(q, ch))
 
     tr = load_tr()
     segments: List[Dict[str, Any]] = tr["segments"]
@@ -142,15 +222,14 @@ def clip_from_mp3(
     n = len(segments)
     for w in range(1, min(25, n) + 1):
         for i in range(n - w + 1):
-            raw = " ".join(segments[j].get("text", "") for j in range(i, i + w))
-            ch = norm(raw)
+            raw, ch = window_text(i, i + w - 1)
             if not ch:
                 continue
-            ok_sub = ch in q and len(ch) >= max(12, int(0.4 * len(q)))
-            if q in ch or ok_sub:
+            if q in ch:
                 if mc and mc not in ch:
                     continue
                 t0, t1 = float(segments[i]["start"]), float(segments[i + w - 1]["end"])
+                t0, t1 = refine_with_words(t0, t1)
                 matched, score = raw.strip(), 100.0
                 break
         else:
@@ -162,9 +241,7 @@ def clip_from_mp3(
         best: Optional[tuple] = None
         for w in range(1, min(25, n) + 1):
             for i in range(n - w + 1):
-                ch = norm(
-                    " ".join(segments[j].get("text", "") for j in range(i, i + w))
-                )
+                _, ch = window_text(i, i + w - 1)
                 if len(ch) < min_ch:
                     continue
                 sc = float(fuzz.partial_ratio(q, ch))
@@ -173,11 +250,11 @@ def clip_from_mp3(
         if not best or best[2] < 82.0:
             return None
         i0, i1, score = best
-        raw = " ".join(segments[j].get("text", "") for j in range(i0, i1 + 1))
-        ch = norm(raw)
+        i0, i1, raw, ch, score = refine_window(i0, i1)
         if mc and mc not in ch:
             return None
         t0, t1 = float(segments[i0]["start"]), float(segments[i1]["end"])
+        t0, t1 = refine_with_words(t0, t1)
         matched = raw.strip()
 
     res = {
@@ -195,6 +272,7 @@ def clip_from_mp3(
 
 
 def _probe_duration(p: Path) -> Optional[float]:
+    p = _ffmpeg_safe_path(p)
     try:
         r = subprocess.run(
             [
@@ -217,8 +295,31 @@ def _probe_duration(p: Path) -> Optional[float]:
         return None
 
 
+def _ffmpeg_safe_path(src: Path) -> Path:
+    if all(ord(ch) < 128 for ch in str(src)):
+        return src
+
+    _FFMPEG_SRC_CACHE.mkdir(parents=True, exist_ok=True)
+    proxy = _FFMPEG_SRC_CACHE / f"{hashlib.md5(str(src).encode('utf-8')).hexdigest()}{src.suffix.lower()}"
+    if proxy.exists():
+        return proxy
+
+    try:
+        os.link(src, proxy)
+        return proxy
+    except OSError:
+        pass
+
+    try:
+        shutil.copy2(src, proxy)
+        return proxy
+    except OSError:
+        return src
+
+
 def _ffmpeg_cut(src: Path, t0: float, t1: float, dest: Path, pad: float) -> bool:
-    lim = _probe_duration(src)
+    safe_src = _ffmpeg_safe_path(src)
+    lim = _probe_duration(safe_src)
     s, e = max(0.0, t0 - pad), t1 + pad
     if lim is not None:
         e = min(e, lim)
@@ -232,7 +333,7 @@ def _ffmpeg_cut(src: Path, t0: float, t1: float, dest: Path, pad: float) -> bool
                 "-loglevel",
                 "error",
                 "-i",
-                str(src),
+                str(safe_src),
                 "-ss",
                 f"{s:.3f}",
                 "-t",

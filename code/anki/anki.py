@@ -312,7 +312,13 @@ def build_html_from_word_info(word_info: Dict[str, Any]) -> Dict[str, str]:
     for pos in word_info.get("partOfSpeech", []):
         pos_type = pos.get("type", "").strip()
         if not pos_type:
-            pos_type = "Unknown"
+            prototype = (pos.get("wordPrototype") or "").strip()
+            if " " in prototype:
+                pos_type = "Phrase"
+            elif prototype:
+                pos_type = "Word"
+            else:
+                pos_type = "Entry"
         
         base_pos_type = get_base_pos_type(pos_type)
         

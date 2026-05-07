@@ -3,26 +3,26 @@
   "projects": {
     /** Project configurations - contains path information for each movie project */
     "Arrival": {
-      "project_dir": "data/source/Arrival",
+      "project_dir": "data/source/movie/Arrival",
       "video_path": "G:\\BYR\\Arrival.2016.2160p.BluRay.x265.10bit.HDR.DTS-HD.MA.7.1-TERMiNAL\\Arrival.2016.2160p.UHD.BluRay.x265-TERMiNAL.mkv",
       /** Subtitle time offset in seconds. Negative value (e.g. -3.5) means subtitle is 3.5s ahead of actual audio */
       "subtitle_time_offset": 4.5
     },
     "Gone Girl": {
-      "project_dir": "data/source/Gone Girl",
+      "project_dir": "data/source/movie/Gone Girl",
       /** 备用视频路径: "/Volumes/PortableSSD/电影/Gone.Girl.2014.1080p.BluRay.DTS-ES.x264-VietHD/Gone.Girl.2014.1080p.BluRay.DTS-ES.x264-VietHD.mkv" */
       "video_path": "E:\\电影\\Gone.Girl.2014.1080p.BluRay.DTS-ES.x264-VietHD\\Gone.Girl.2014.1080p.BluRay.DTS-ES.x264-VietHD.mkv"
     },
     "Dunkirk": {
-      "project_dir": "data/source/Dunkirk",
+      "project_dir": "data/source/movie/Dunkirk",
       "video_path": "/Volumes/PortableSSD/电影/Dunkirk.2017.1080p.BluRay.x264.DTS-BYRHD/Dunkirk.2017.1080p.BluRay.x264.DTS-BYRHD.mkv"
     },
     "The Silence of the Lambs": {
-      "project_dir": "data/source/The Silence of the Lambs",
+      "project_dir": "data/source/movie/The Silence of the Lambs",
       "video_path": "/Volumes/PortableSSD/电影/The.Silence.of.the.Lambs.1991.720p.Criterion.BluRay.DD5.1.x264-ZQ.mkv"
     },
     "Tenet": {
-      "project_dir": "data/source/Interstellar",
+      "project_dir": "data/source/movie/Interstellar",
       "video_path": "G:\\BYR\\Interstellar 2014 IMAX Edition 720p BluRay DTS x264-TayTO.mkv"
     }
   },

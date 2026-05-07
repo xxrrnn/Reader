@@ -25,6 +25,63 @@ anki = importlib.util.module_from_spec(spec)
 sys.modules["anki_module"] = anki
 spec.loader.exec_module(anki)
 
+DICT_MODULE_PATH = CURRENT_DIR.parent / "dictionary" / "dict.py"
+dict_spec = importlib.util.spec_from_file_location("dictionary_module", DICT_MODULE_PATH)
+if dict_spec is None or dict_spec.loader is None:
+    raise ImportError(f"无法加载 dictionary 模块: {DICT_MODULE_PATH}")
+dict_module = importlib.util.module_from_spec(dict_spec)
+sys.modules["dictionary_module"] = dict_module
+dict_spec.loader.exec_module(dict_module)
+
+UNKNOWN_LOOKUP_OVERRIDES: Dict[str, List[str]] = {
+    "string things out": [
+        "https://dictionary.cambridge.org/dictionary/english/string-out",
+    ],
+    "leave someone/something out": [
+        "https://dictionary.cambridge.org/dictionary/english/leave-out",
+    ],
+    "be none too": [
+        "https://dictionary.cambridge.org/dictionary/english/none-too",
+    ],
+    "root something/someone out": [
+        "https://dictionary.cambridge.org/dictionary/english/root-out",
+    ],
+    "apparatchiks": [
+        "https://dictionary.cambridge.org/dictionary/english/apparatchik",
+        "apparatchik",
+    ],
+    "got into hot water": [
+        "https://dictionary.cambridge.org/dictionary/english/be-in-hot-water",
+        "get into hot water",
+    ],
+    "further down the line": [
+        "down the line",
+    ],
+}
+
+MANUAL_UNKNOWN_WORD_INFO: Dict[str, Dict[str, Any]] = {
+    "not least to": {
+        "word": "not least to",
+        "partOfSpeech": [
+            {
+                "type": "phrase",
+                "wordPrototype": "not least to",
+                "pronunciationUK": {"phonetic": "", "pronUrl": ""},
+                "pronunciationUS": {"phonetic": "", "pronUrl": ""},
+                "definitions": [
+                    {
+                        "enMeaning": "especially in order to; used to add an important reason",
+                        "chMeaning": "尤其是为了……；特别是出于这个重要原因",
+                    }
+                ],
+                "phrases": [],
+                "phraseDefinitions": [],
+            }
+        ],
+        "sentences": [],
+    }
+}
+
 
 def chunked(iterable: Iterable[int], size: int) -> Iterable[List[int]]:
     """把可迭代对象按固定大小分块。"""
@@ -36,6 +93,102 @@ def chunked(iterable: Iterable[int], size: int) -> Iterable[List[int]]:
             block = []
     if block:
         yield block
+
+
+def _has_meaning(word_info: Dict[str, Any]) -> bool:
+    """判断抓取结果是否包含可写入卡片的有效释义。"""
+    for pos in (word_info or {}).get("partOfSpeech", []) or []:
+        if pos.get("wordPrototype") or pos.get("definitions") or pos.get("phrases"):
+            return True
+    return False
+
+
+def _lookup_candidates(word_value: str) -> List[str]:
+    """为 Unknown 卡片生成若干查询候选。"""
+    normalized = " ".join((word_value or "").strip().split())
+    if not normalized:
+        return []
+
+    candidates: List[str] = []
+    seen = set()
+
+    def push(value: str) -> None:
+        key = value.strip()
+        if not key:
+            return
+        lowered = key.lower()
+        if lowered in seen:
+            return
+        seen.add(lowered)
+        candidates.append(key)
+
+    push(normalized)
+    push(normalized.lower())
+
+    for override in UNKNOWN_LOOKUP_OVERRIDES.get(normalized.lower(), []):
+        push(override)
+
+    if normalized.lower().endswith("s") and " " not in normalized:
+        push(normalized[:-1])
+
+    return candidates
+
+
+def backfill_unknown_definitions(deck_name: Optional[str] = None) -> Dict[str, Any]:
+    """
+    修复 Definition / POS_Definitions 中仍含 Unknown 的笔记。
+    优先按 Word 字段重新查询；必要时使用少量已验证的 Cambridge 别名/直链。
+    """
+    query = f'deck:"{deck_name}" note:WordType' if deck_name else 'note:WordType'
+    note_ids = anki.invoke("findNotes", query=query).get("result") or []
+    if not note_ids:
+        print(f"[Unknown] 未找到待处理笔记（查询: {query}）。")
+        return {"scanned": 0, "updated": 0, "failed": []}
+
+    updated = 0
+    failed: List[Dict[str, str]] = []
+
+    for batch in chunked(note_ids, 50):
+        notes_info = anki.invoke("notesInfo", notes=batch).get("result") or []
+        for note in notes_info:
+            fields_data = note.get("fields") or {}
+            word_value = (fields_data.get("Word") or {}).get("value", "").strip()
+            definition_html = (fields_data.get("Definition") or {}).get("value", "")
+            pos_definition_html = (fields_data.get("POS_Definitions") or {}).get("value", "")
+            if "Unknown" not in definition_html and "Unknown" not in pos_definition_html:
+                continue
+
+            resolved_info: Optional[Dict[str, Any]] = None
+            lookup_used = ""
+            for candidate in _lookup_candidates(word_value):
+                word_info = dict_module.get_word_info(candidate, sleep=0)
+                if _has_meaning(word_info):
+                    resolved_info = word_info
+                    lookup_used = candidate
+                    break
+
+            if not resolved_info:
+                manual_info = MANUAL_UNKNOWN_WORD_INFO.get(word_value.lower())
+                if manual_info:
+                    resolved_info = dict(manual_info)
+                    lookup_used = "manual_fallback"
+                else:
+                    failed.append({"word": word_value, "reason": "lookup_failed"})
+                    print(f"[Unknown] 未找到可用释义: {word_value}")
+                    continue
+
+            resolved_info["word"] = word_value
+            generated_fields = anki.build_html_from_word_info(resolved_info)
+            update_fields = {
+                "Definition": generated_fields.get("Definition", ""),
+                "POS_Definitions": generated_fields.get("POS_Definitions", ""),
+            }
+            anki.invoke("updateNoteFields", note={"id": note.get("noteId"), "fields": update_fields})
+            updated += 1
+            print(f"[Unknown] 已更新: {word_value} <- {lookup_used}")
+
+    print(f"[Unknown] 处理完成: 扫描 {len(note_ids)} 条，更新 {updated} 条，失败 {len(failed)} 条。")
+    return {"scanned": len(note_ids), "updated": updated, "failed": failed}
 
 
 def update_notes_audio(
@@ -170,4 +323,3 @@ def backfill_sound_from_pos_definitions(deck_name: Optional[str] = None) -> None
 if __name__ == "__main__":
     # 示例：遍历所有牌组并补齐 POS_Definitions 中的 US 音频
     backfill_sound_from_pos_definitions("test")
-

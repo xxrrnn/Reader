@@ -1,0 +1,36 @@
+# Python caches and virtual environments
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.venv/
+
+# Editor / OS local files
+.cursor/
+.DS_Store
+
+# Notebook / tool caches
+.ipynb_checkpoints/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Generated data and local processing outputs
+code/new_economist/data/
+data/backup/
+code/data/cache/
+
+# Large generated source assets
+data/source/movie/
+data/source/economist/
+
+# Generated media / transcripts
+*.whisper.json
+*.mp3
+*.wav
+*.m4a
+*.ogg
+*.jpg
+*.jpeg
+*.png
+*.webm
