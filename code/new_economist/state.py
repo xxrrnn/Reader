@@ -26,6 +26,16 @@ class State:
     word_info_cache: dict[str, dict] = field(default_factory=dict)
     
     _path: Path = field(default=STATE_PATH, repr=False)
+    # (chapter_href, text_lower) -> True，用于内容级去重，不受 source_key 变化影响
+    _content_index: set[tuple[str, str]] = field(default_factory=set, repr=False)
+    
+    def _rebuild_content_index(self) -> None:
+        """从 records 重建内容去重索引"""
+        self._content_index = {
+            (v.get("chapter_href", ""), v.get("text", "").strip().lower())
+            for v in self.records.values()
+            if v.get("text")
+        }
     
     @classmethod
     def load(cls, path: Path = STATE_PATH) -> "State":
@@ -40,13 +50,15 @@ class State:
         except (OSError, json.JSONDecodeError):
             return default_state
         
-        return cls(
+        state = cls(
             version=data.get("version", 1),
             records=data.get("records", {}),
             article_track_cache=data.get("article_track_cache", {}),
             word_info_cache=data.get("word_info_cache", {}),
             _path=path,
         )
+        state._rebuild_content_index()
+        return state
     
     def save(self) -> None:
         """保存状态到文件"""
@@ -64,9 +76,20 @@ class State:
             encoding="utf-8"
         )
     
-    def is_imported(self, fingerprint: str) -> bool:
-        """检查高亮是否已导入"""
-        return fingerprint in self.records
+    def is_imported(self, fingerprint: str, chapter_href: str = "", text: str = "") -> bool:
+        """
+        检查高亮是否已导入
+        
+        同时检查 fingerprint 和 (chapter_href, text) 内容索引，
+        防止同一条高亮因 CSV 重新导出后 key 变化而重复导入。
+        """
+        if fingerprint in self.records:
+            return True
+        if text:
+            content_key = (chapter_href, text.strip().lower())
+            if content_key in self._content_index:
+                return True
+        return False
     
     def mark_imported(
         self,
@@ -76,6 +99,11 @@ class State:
     ) -> None:
         """标记高亮为已导入"""
         self.records[fingerprint] = record
+        # 同步更新内容索引
+        text = record.get("text", "")
+        chapter_href = record.get("chapter_href", "")
+        if text:
+            self._content_index.add((chapter_href, text.strip().lower()))
         if auto_save:
             self.save()
     

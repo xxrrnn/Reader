@@ -406,7 +406,7 @@ class EconomistPipeline:
             # 过滤已导入的
             new_highlights = [
                 h for h in highlights
-                if not self.state.is_imported(h.fingerprint)
+                if not self.state.is_imported(h.fingerprint, h.chapter_href, h.text)
             ]
             stats["new_highlights"] += len(new_highlights)
             
