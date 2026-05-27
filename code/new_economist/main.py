@@ -253,15 +253,22 @@ def load_highlights(csv_path: Path) -> list[Highlight]:
 
 def issue_code_from_book_name(book_name: str) -> str | None:
     match = re.search(r"\[([A-Za-z]{3})\s+(\d{1,2})(?:st|nd|rd|th)?\s+(\d{4})\]", book_name)
-    if not match:
-        return None
+    if match:
+        month = MONTH_MAP.get(match.group(1).lower())
+        if month is None:
+            return None
+        day = int(match.group(2))
+        year = int(match.group(3))
+        return f"{year:04d}{month:02d}{day:02d}"
 
-    month = MONTH_MAP.get(match.group(1).lower())
-    if month is None:
-        return None
-    day = int(match.group(2))
-    year = int(match.group(3))
-    return f"{year:04d}{month:02d}{day:02d}"
+    numeric_match = re.search(r"(\d{4})[._-](\d{2})[._-](\d{2})", book_name)
+    if numeric_match:
+        year = int(numeric_match.group(1))
+        month = int(numeric_match.group(2))
+        day = int(numeric_match.group(3))
+        if 1 <= month <= 12 and 1 <= day <= 31:
+            return f"{year:04d}{month:02d}{day:02d}"
+    return None
 
 
 def issue_code_from_export_date(export_date: str) -> str | None:
@@ -336,6 +343,15 @@ def parse_article_source_indices(source_file: str) -> tuple[int, int] | None:
     if not match:
         return None
     return int(match.group(1)), int(match.group(2))
+
+
+def primary_section_name(article: Article) -> str:
+    return clean(article.kicker.split("|", 1)[0])
+
+
+def normalize_section_name(value: str) -> str:
+    value = clean(value).replace("&", "and")
+    return normalize_text(value)
 
 
 def build_audio_groups(audio_files: list[Track]) -> list[tuple[str, list[Track]]]:
@@ -469,6 +485,17 @@ def build_feed_article_groups(articles: list[Article]) -> tuple[dict[int, list[A
     return ordered, leftovers
 
 
+def build_section_article_groups(articles: list[Article]) -> list[tuple[str, list[Article]]]:
+    groups: list[tuple[str, list[Article]]] = []
+    for article in articles:
+        key = primary_section_name(article) or "__ungrouped__"
+        if groups and groups[-1][0] == key:
+            groups[-1][1].append(article)
+        else:
+            groups.append((key, [article]))
+    return groups
+
+
 def choose_feed_group_mappings(
     feed_articles: dict[int, list[Article]],
     groups: list[tuple[str, list[Track]]],
@@ -521,6 +548,19 @@ def build_preferred_track_lookup(articles: list[Article], audio_files: list[Trac
 
     for feed_index, group_index in chosen_groups.items():
         preferred_by_source.update(alignments.get((feed_index, group_index), {}))
+
+    audio_groups_by_section: dict[str, list[Track]] = {}
+    for section, tracks in groups:
+        audio_groups_by_section.setdefault(normalize_section_name(section), []).extend(tracks)
+
+    section_groups = build_section_article_groups(leftovers)
+    for section, section_articles in section_groups:
+        normalized_section = normalize_section_name(section)
+        matching_tracks = audio_groups_by_section.get(normalized_section)
+        if not matching_tracks:
+            continue
+        _, mapping = align_articles_to_tracks(section_articles, matching_tracks, intro_by_track)
+        preferred_by_source.update(mapping)
 
     assigned_sources = set(preferred_by_source)
     for article in leftovers + [
@@ -1007,21 +1047,24 @@ def main() -> None:
 
         for resolved in resolved_items:
             clip_name, track = ensure_clip(resolved, stored_clips, clip_cache, track_cache, state)
-            if not clip_name:
-                continue
 
             meta_name = f"{resolved.highlight.book_name} - {resolved.highlight.chapter_title}"
+            audio_html = (
+                f"<div style='margin-top: 10px; text-align: left;'><audio controls src='{clip_name}'></audio></div>"
+                if clip_name
+                else ""
+            )
             examples_html_parts.append(
                 "<div class='example'>"
                 f"<div class='example-text' style='text-align: left; margin-top: 10px;'>{highlight_example_text(resolved.sentence, text)}</div>"
                 f"<div class='example-meta' style='text-align: right; margin-top: 5px;'>- {_html.escape(meta_name)}</div>"
-                f"<div style='margin-top: 10px; text-align: left;'><audio controls src='{clip_name}'></audio></div>"
+                f"{audio_html}"
                 "</div>"
             )
             blanked_html_parts.append(
                 build_blanked_example(resolved.sentence, text, book_name=meta_name, timestamp="")
             )
-            successful.append((resolved, clip_name, track))
+            successful.append((resolved, clip_name or "", track))
 
         if not successful:
             continue

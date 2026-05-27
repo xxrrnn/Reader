@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 
 
-CODE_ROOT = Path(__file__).resolve().parents[1]
+CODE_ROOT = Path(__file__).resolve().parents[2]
 REPO_ROOT = CODE_ROOT.parent
 DATA_ROOT = REPO_ROOT / "data"
 ARCHIVE_ROOT = REPO_ROOT / "archive"

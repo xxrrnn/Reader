@@ -586,7 +586,43 @@ def find_note_ids_by_word(deck_name: str, word_prototype: str) -> List[int]:
 
 
 def normalize_anki_tag(book_name: str) -> str:
-    return re.sub(r"\s+", "_", (book_name or "").strip())
+    raw = (book_name or "").strip()
+    if not raw:
+        return ""
+
+    raw_spaced = raw.replace("_", " ")
+
+    economist_bracket = re.search(r"The\s*Economist\s*\[([A-Za-z]{3})\s+(\d{1,2})(?:st|nd|rd|th)?\s+(\d{4})\]", raw_spaced, re.I)
+    if economist_bracket:
+        month_map = {
+            "jan": 1,
+            "feb": 2,
+            "mar": 3,
+            "apr": 4,
+            "may": 5,
+            "jun": 6,
+            "jul": 7,
+            "aug": 8,
+            "sep": 9,
+            "oct": 10,
+            "nov": 11,
+            "dec": 12,
+        }
+        month = month_map.get(economist_bracket.group(1).lower())
+        if month is not None:
+            day = int(economist_bracket.group(2))
+            year = int(economist_bracket.group(3))
+            return f"the_economist_{year:04d}_{month:02d}_{day:02d}"
+
+    economist_numeric = re.search(r"The\s*Economist[._\s-]*(\d{4})[._-](\d{2})[._-](\d{2})", raw_spaced, re.I)
+    if economist_numeric:
+        year = int(economist_numeric.group(1))
+        month = int(economist_numeric.group(2))
+        day = int(economist_numeric.group(3))
+        return f"the_economist_{year:04d}_{month:02d}_{day:02d}"
+
+    sanitized = re.sub(r"[^A-Za-z0-9]+", "_", raw).strip("_").lower()
+    return re.sub(r"_+", "_", sanitized)
 
 
 def ensure_note_tags(note_ids: List[int], book_name: str) -> None:
