@@ -36,6 +36,7 @@ from new_economist.anki_exporter import (
     build_example_html,
     build_blanked_example,
     add_or_update_word_to_anki,
+    build_anki_tags,
     get_word_info_cached,
     ensure_anki_ready,
 )
@@ -510,6 +511,9 @@ class EconomistPipeline:
         if not successful:
             return False
         
+        # 构建 tag
+        anki_tags = build_anki_tags(issue.issue_code, prototype)
+        
         # 添加到 Anki
         ok = add_or_update_word_to_anki(
             self.deck_name,
@@ -519,6 +523,7 @@ class EconomistPipeline:
             "",
             sample_sentence,
             sample_highlight.book_name,
+            anki_tags=anki_tags,
         )
         
         if not ok:

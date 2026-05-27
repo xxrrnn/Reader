@@ -22,6 +22,48 @@ from shared.dictionary.dict import get_word_info
 
 DECK_NAME = "NEW_ECONOMIST"
 
+# ── Tag 格式设计 ──────────────────────────────────────────────
+# Anki 系统 tag，使用 :: 分隔层级（Anki Browser 会自动展开为树）
+#
+#   econ::2026-03          ← 期刊年月
+#   econ::word             ← 词类型：word / phrase
+#   econ::pos::verb        ← 词性（可选）
+#
+# 示例：['econ::2026-03', 'econ::word', 'econ::pos::verb']
+# ────────────────────────────────────────────────────────────
+
+
+def build_anki_tags(
+    issue_code: str,
+    word_prototype: str,
+) -> list[str]:
+    """
+    构建 Anki 系统 tag 列表
+    
+    格式：
+        econ::2026-03-21   ← 期刊日期（年-月-日）
+        econ::word         ← 词类型：word / phrase
+    
+    示例：['econ::2026-03-21', 'econ::word']
+    """
+    tags: list[str] = []
+    
+    # 期刊日期 tag：YYYY-MM-DD
+    if len(issue_code) == 8 and issue_code.isdigit():
+        year  = issue_code[:4]
+        month = issue_code[4:6]
+        day   = issue_code[6:8]
+        tags.append(f"econ::{year}-{month}-{day}")
+    
+    # 词类型 tag
+    if " " in (word_prototype or ""):
+        tags.append("econ::phrase")
+    else:
+        tags.append("econ::word")
+    
+    return tags
+
+
 
 def store_media_file(file_path: str | Path, filename: str) -> bool:
     """
@@ -189,6 +231,7 @@ def add_or_update_word_to_anki(
     audio_filename: str = "",
     sentence: str = "",
     book_name: str = "",
+    anki_tags: list[str] | None = None,
 ) -> bool:
     """
     添加或更新单词到 Anki
@@ -201,6 +244,7 @@ def add_or_update_word_to_anki(
         audio_filename: 音频文件名
         sentence: 例句文本
         book_name: 书名
+        anki_tags: Anki 系统 tag 列表，如 ['econ::2026-03', 'econ::word']
         
     Returns:
         是否成功
@@ -250,6 +294,14 @@ def add_or_update_word_to_anki(
                 })
             except Exception:
                 pass
+            
+            # 追加 tag（已有 tag 不覆盖，只补充缺失的）
+            if anki_tags:
+                try:
+                    invoke("addTags", notes=[note_id], tags=" ".join(anki_tags))
+                except Exception:
+                    pass
+            
             print(f"[Anki] Updated: {word_prototype}")
             return True
     
@@ -263,7 +315,8 @@ def add_or_update_word_to_anki(
         pos_def_field = fields.get("POS_Definitions", "")
         fields["POS_Definitions"] = f"{audio_markup}\n{pos_def_field}" if pos_def_field else audio_markup
     
-    tags = "phrase" if " " in word_prototype else "word"
+    # 词类型写入 Tags 字段（卡片内显示）
+    tags_field = "phrase" if " " in word_prototype else "word"
     
     note = {
         "deckName": deck_name,
@@ -275,10 +328,10 @@ def add_or_update_word_to_anki(
             "POS_Definitions": fields.get("POS_Definitions", ""),
             "Examples": examples_html,
             "Blanked_Examples": blanked_html,
-            "Tags": tags,
+            "Tags": tags_field,
         },
         "options": {"allowDuplicate": True},
-        "tags": None,
+        "tags": anki_tags or [],
     }
     
     try:
