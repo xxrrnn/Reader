@@ -132,7 +132,8 @@ class ArticleTrackFinder:
                 print(f"  [Round 1] Filename match: SUCCESS (score: {result.score:.1f})")
             return result
         if self.verbose:
-            print(f"  [Round 1] Filename match: FAILED (best: {result.score:.1f if result else 0})")
+            best1 = f"{result.score:.1f}" if result else "0"
+            print(f"  [Round 1] Filename match: FAILED (best: {best1})")
         
         # Round 2: 转写开头匹配
         result = self._match_by_intro(article)
@@ -141,7 +142,8 @@ class ArticleTrackFinder:
                 print(f"  [Round 2] Intro match: SUCCESS (score: {result.score:.1f})")
             return result
         if self.verbose:
-            print(f"  [Round 2] Intro match: FAILED (best: {result.score:.1f if result else 0})")
+            best2 = f"{result.score:.1f}" if result else "0"
+            print(f"  [Round 2] Intro match: FAILED (best: {best2})")
         
         # Round 3: 文章最后一段匹配
         result = self._match_by_ending(article)
@@ -150,7 +152,8 @@ class ArticleTrackFinder:
                 print(f"  [Round 3] Ending match: SUCCESS (score: {result.score:.1f})")
             return result
         if self.verbose:
-            print(f"  [Round 3] Ending match: FAILED (best: {result.score:.1f if result else 0})")
+            best3 = f"{result.score:.1f}" if result else "0"
+            print(f"  [Round 3] Ending match: FAILED (best: {best3})")
         
         # Round 4: 关键词密度匹配
         result = self._match_by_keywords(article)
@@ -159,7 +162,8 @@ class ArticleTrackFinder:
                 print(f"  [Round 4] Keywords match: SUCCESS (score: {result.score:.1f})")
             return result
         if self.verbose:
-            print(f"  [Round 4] Keywords match: FAILED (best: {result.score:.1f if result else 0})")
+            best4 = f"{result.score:.1f}" if result else "0"
+            print(f"  [Round 4] Keywords match: FAILED (best: {best4})")
         
         # Round 5: 模糊匹配兜底
         result = self._match_by_fuzzy(article)
@@ -168,7 +172,8 @@ class ArticleTrackFinder:
                 print(f"  [Round 5] Fuzzy match: SUCCESS (score: {result.score:.1f})")
             return result
         if self.verbose:
-            print(f"  [Round 5] Fuzzy match: FAILED (best: {result.score:.1f if result else 0})")
+            best5 = f"{result.score:.1f}" if result else "0"
+            print(f"  [Round 5] Fuzzy match: FAILED (best: {best5})")
         
         return None
     

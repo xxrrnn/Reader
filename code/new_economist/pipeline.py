@@ -398,6 +398,9 @@ class EconomistPipeline:
         }
         
         for book_name, highlights in highlights_by_book.items():
+            if self.limit is not None and stats["imported"] >= self.limit:
+                break
+            
             stats["total_highlights"] += len(highlights)
             
             # 过滤已导入的
@@ -419,8 +422,8 @@ class EconomistPipeline:
                     self.issue_cache,
                     self.verbose,
                 )
-            except FileNotFoundError as e:
-                print(f"[Skip] {e}")
+            except (FileNotFoundError, Exception) as e:
+                print(f"[Skip] {type(e).__name__}: {e}")
                 stats["skipped"] += len(new_highlights)
                 continue
             
@@ -465,8 +468,12 @@ class EconomistPipeline:
         """处理单个单词的所有高亮"""
         sample_highlight, sample_article, sample_sentence = items[0]
         
-        # 获取单词信息
-        word_info = get_word_info_cached(word, sample_sentence, self.word_cache)
+        # 获取单词信息（带超时保护）
+        try:
+            word_info = get_word_info_cached(word, sample_sentence, self.word_cache)
+        except Exception as e:
+            print(f"[Dict] Failed to get word info for {word!r}: {e}")
+            word_info = {"word": word, "partOfSpeech": [{"wordPrototype": word, "type": "", "pronunciationUK": {"phonetic": "", "pronUrl": ""}, "pronunciationUS": {"phonetic": "", "pronUrl": ""}, "definitions": [], "phrases": [], "phraseDefinitions": []}]}
         prototype = (
             (word_info.get("partOfSpeech") or [{}])[0].get("wordPrototype")
             or word_info.get("word")
@@ -518,7 +525,7 @@ class EconomistPipeline:
             print(f"[Skip] Anki update failed for {word}")
             return False
         
-        # 记录导入
+        # 记录导入，立即保存（防止崩溃时数据丢失）
         for highlight, article, sentence, clip_name, track in successful:
             record = build_record_entry(
                 highlight.csv_file,
@@ -535,7 +542,7 @@ class EconomistPipeline:
                 clip_name,
                 str(track.path) if track else "",
             )
-            self.state.mark_imported(highlight.fingerprint, record, auto_save=False)
+            self.state.mark_imported(highlight.fingerprint, record, auto_save=True)
         
         return True
     
@@ -566,12 +573,17 @@ class EconomistPipeline:
             return clip_name, track
         
         # 提取音频
-        result = extract_sentence_clip(
-            track.path,
-            sentence,
-            clip_path,
-            highlight.text,
-        )
+        try:
+            result = extract_sentence_clip(
+                track.path,
+                sentence,
+                clip_path,
+                highlight.text,
+            )
+        except Exception as e:
+            if self.verbose:
+                print(f"[Audio] Exception: {e}")
+            result = None
         
         if result is None or not clip_path.exists():
             if self.verbose:
@@ -597,10 +609,13 @@ class EconomistPipeline:
         clip_name = f"tts_{generate_clip_filename(highlight.fingerprint, sentence)}"
         clip_path = AUDIO_CACHE_DIR / clip_name
         
-        if clip_path.exists() or self.tts.synthesize_to_mp3(sentence, clip_path):
-            if store_media_file(clip_path, clip_name):
-                self.stored_clips.add(clip_name)
-                return clip_name, None
+        try:
+            if clip_path.exists() or self.tts.synthesize_to_mp3(sentence, clip_path):
+                if store_media_file(clip_path, clip_name):
+                    self.stored_clips.add(clip_name)
+                    return clip_name, None
+        except Exception as e:
+            print(f"[TTS] Error: {e}")
         
         return None, None
 
