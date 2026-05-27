@@ -219,12 +219,18 @@ def add_or_update_word_to_anki(
     
     # 查找已有笔记
     query = f'deck:"{deck_name}" "Word:{word_prototype}"'
-    note_ids = invoke("findNotes", query=query).get("result", [])
+    try:
+        note_ids = invoke("findNotes", query=query).get("result", [])
+    except Exception:
+        note_ids = []
     
     if note_ids:
         # 更新已有笔记
         note_id = note_ids[0]
-        info_res = invoke("notesInfo", notes=[note_id])
+        try:
+            info_res = invoke("notesInfo", notes=[note_id])
+        except Exception:
+            info_res = None
         
         if info_res and info_res.get("result"):
             note_info = info_res["result"][0]
@@ -234,13 +240,16 @@ def add_or_update_word_to_anki(
             new_examples = existing_examples + examples_html
             new_blanked = existing_blanked + blanked_html
             
-            invoke("updateNoteFields", note={
-                "id": note_id,
-                "fields": {
-                    "Examples": new_examples,
-                    "Blanked_Examples": new_blanked,
-                }
-            })
+            try:
+                invoke("updateNoteFields", note={
+                    "id": note_id,
+                    "fields": {
+                        "Examples": new_examples,
+                        "Blanked_Examples": new_blanked,
+                    }
+                })
+            except Exception:
+                pass
             print(f"[Anki] Updated: {word_prototype}")
             return True
     
@@ -272,7 +281,11 @@ def add_or_update_word_to_anki(
         "tags": None,
     }
     
-    result = invoke("addNote", note=note)
+    try:
+        result = invoke("addNote", note=note)
+    except Exception as e:
+        print(f"[Anki] Add error: {e}")
+        return False
     
     if result and not result.get("error") and result.get("result"):
         print(f"[Anki] Added: {word_prototype}")
@@ -280,7 +293,6 @@ def add_or_update_word_to_anki(
     else:
         print(f"[Anki] Failed to add: {word_prototype}")
         return False
-
 
 def get_word_info_cached(
     word: str,

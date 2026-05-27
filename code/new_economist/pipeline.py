@@ -292,7 +292,7 @@ def split_into_sentences(text: str) -> list[str]:
             continue
         
         end = idx + 1
-        while end < len(text) and text[end] in "\"'"')]}":
+        while end < len(text) and text[end] in "\"'\u2019\u2018)]}":
             end += 1
         
         fragment = text[start:end].strip()
@@ -309,7 +309,7 @@ def split_into_sentences(text: str) -> list[str]:
         elif next_char == "":
             should_break = True
         elif last_token not in ABBREVIATIONS and (
-            next_char.isupper() or next_char.isdigit() or next_char in "\"'"'(["
+            next_char.isupper() or next_char.isdigit() or next_char in "\"\u2018\u2019(["
         ):
             should_break = True
         
@@ -337,11 +337,13 @@ class EconomistPipeline:
         deck_name: str = DECK_NAME,
         use_tts_fallback: bool = True,
         verbose: bool = False,
+        limit: int | None = None,
     ):
         self.csv_path = csv_path
         self.deck_name = deck_name
         self.use_tts_fallback = use_tts_fallback
         self.verbose = verbose
+        self.limit = limit
         
         self.state = State.load()
         self.issue_cache: dict[str, IssueContext] = {}
@@ -443,6 +445,8 @@ class EconomistPipeline:
             
             # 处理每个单词
             for (word, _), items in by_word.items():
+                if self.limit is not None and stats["imported"] >= self.limit:
+                    break
                 success = self._process_word(word, items, issue)
                 if success:
                     stats["imported"] += len(items)
@@ -611,6 +615,7 @@ def main():
     parser.add_argument("--csv", type=Path, help="CSV 文件路径")
     parser.add_argument("--deck", type=str, default=DECK_NAME, help="Anki 牌组名称")
     parser.add_argument("--no-tts", action="store_true", help="禁用 TTS 兜底")
+    parser.add_argument("--limit", type=int, default=None, help="最多导入的单词数量")
     parser.add_argument("--verbose", "-v", action="store_true", help="详细输出")
     
     args = parser.parse_args()
@@ -620,6 +625,7 @@ def main():
         deck_name=args.deck,
         use_tts_fallback=not args.no_tts,
         verbose=args.verbose,
+        limit=args.limit,
     )
     
     stats = pipeline.run()
