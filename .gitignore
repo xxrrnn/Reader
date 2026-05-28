@@ -32,3 +32,8 @@ data/source/economist/
 *.jpeg
 *.png
 *.webm
+
+# WSL/CosyVoice local deps and downloaded models
+/ref/
+code/ref/CosyVoice/
+code/scripts/*.log

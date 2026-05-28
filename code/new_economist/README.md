@@ -20,8 +20,10 @@ code/new_economist/
 
 ## 前置条件
 
+- **Python**：推荐在 **WSL2** 中使用 Conda 环境 **`reader`**（Python 3.10），同时安装 CosyVoice 与 `code/requirements-reader.txt`，替代 Windows 上的 `.venv`；步骤见 `code/ref/README.md`。
 - **Anki** 已启动，且安装了 [AnkiConnect](https://ankiweb.net/shared/info/2055492159) 插件
 - **ffmpeg** 已安装并在 PATH 中（用于音频剪切）
+- **CosyVoice3**（启用 TTS 兜底时）：将官方仓库置于 `code/ref/CosyVoice`，安装依赖并下载含 `cosyvoice3.yaml` 的模型；详见 `code/ref/README.md`
 - 书籍 EPUB + MP3 放在 `G:\Book\Economist\{issue_code}.epub\` 目录下，例如：
   ```
   G:\Book\Economist\
@@ -52,6 +54,9 @@ python -m new_economist --limit 5 --verbose
 
 # 禁用 TTS 兜底（不安装 CosyVoice 时使用）
 python -m new_economist --no-tts
+
+# 指定 CosyVoice3 模型目录（须含 cosyvoice3.yaml）
+python -m new_economist --tts-model-dir "G:/path/to/Fun-CosyVoice3-0.5B"
 
 # 指定 Anki 牌组
 python -m new_economist --deck "MY_DECK"

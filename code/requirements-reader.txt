@@ -1,0 +1,9 @@
+# Reader 工作流（new_economist / shared）在 CosyVoice 依赖之外的包。
+# 安装顺序：先安装 code/ref/CosyVoice/requirements.txt，再安装本文件，以减少版本冲突。
+# 若 whisperx 升级了 torch/transformers，可尝试固定 whisperx 版本或仅用 --no-tts / faster-whisper 路径。
+
+requests>=2.28.0
+beautifulsoup4>=4.12.0
+spacy>=3.7.0
+whisperx>=3.1.0
+faster-whisper>=1.0.0
